@@ -1,0 +1,86 @@
+let rows = [];
+let activeView = "Summary";
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].split(",").map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const values = line.split(",").map(v => v.trim());
+    const obj = {};
+    headers.forEach((h, i) => {
+      const num = Number(values[i]);
+      obj[h] = Number.isNaN(num) || values[i] === "" ? values[i] : num;
+    });
+    return obj;
+  });
+}
+
+function renderKPIs(data) {
+  const grid = document.getElementById("kpi-grid");
+  grid.innerHTML = data.map(r => {
+    const donePct = r.total ? ((r.completed / r.total) * 100).toFixed(1) : "0.0";
+    const variance = (r.progress_ev - r.schedule_ev).toFixed(1);
+    return `
+      <div class="card">
+        <div class="card-pct">${donePct}%</div>
+        <div class="card-title">${r.level} · ${r.name}</div>
+        <div class="card-row"><span>Completed</span><strong>${r.completed}</strong></div>
+        <div class="card-row"><span>In progress</span><strong>${r.in_progress}</strong></div>
+        <div class="card-row"><span>Not started</span><strong>${r.not_started}</strong></div>
+        <div class="card-row"><span>Progress (EV)</span><strong>${r.progress_ev}%</strong></div>
+        <div class="card-row"><span>Schedule (EV)</span><strong>${r.schedule_ev}%</strong></div>
+        <div class="card-row"><span>Variance (EV)</span><strong>${variance} pts</strong></div>
+        <div class="card-alert">${r.overdue > 0 ? `${r.overdue} overdue vs Cx Schedule` : "Nothing overdue vs Cx Schedule"}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderBars(data) {
+  const container = document.getElementById("bars-container");
+  container.innerHTML = data.map(r => {
+    const pDone = r.total ? (r.completed / r.total) * 100 : 0;
+    const pProg = r.total ? (r.in_progress / r.total) * 100 : 0;
+    const pTodo = r.total ? (r.not_started / r.total) * 100 : 0;
+    return `
+      <div>
+        <div class="bar-label">
+          <strong>${r.level}: ${r.name} (${r.total} items)</strong>
+          <span>Done: ${r.completed} | In Progress: ${r.in_progress} | Not Started: ${r.not_started}</span>
+        </div>
+        <div class="stacked-bar">
+          <div class="seg-done" style="width:${pDone}%"></div>
+          <div class="seg-prog" style="width:${pProg}%"></div>
+          <div class="seg-todo" style="width:${pTodo}%"></div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function render() {
+  document.getElementById("view-title").textContent = `Cx Progress — ${activeView}`;
+  renderKPIs(rows);
+  renderBars(rows);
+}
+
+async function loadData() {
+  const res = await fetch(`data.csv?t=${Date.now()}`);
+  const text = await res.text();
+  rows = parseCSV(text);
+  document.getElementById("status-meta").textContent =
+    `Source: data.csv · Last refreshed: ${new Date().toLocaleTimeString()}`;
+  render();
+}
+
+document.querySelectorAll(".nav-item").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeView = btn.dataset.view;
+    render();
+  });
+});
+
+document.getElementById("refresh-btn").addEventListener("click", loadData);
+loadData();
